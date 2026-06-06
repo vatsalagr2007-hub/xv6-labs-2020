@@ -88,6 +88,34 @@ walk(pagetable_t pagetable, uint64 va, int alloc)
   return &pagetable[PX(0, va)];
 }
 
+void vmprint(pagetable_t pagetable){
+  printf("page table %p\n",pagetable);
+    for(int i=0;i<256;i++){
+      pte_t pte = pagetable[i];
+      if(pte&PTE_V){
+        pagetable_t pagetable = (pagetable_t)PTE2PA(pte);
+        printf("..%d: pte %p pa %p\n",i,pte,pagetable);
+        for(int i=0;i<512;i++){
+          pte_t pte = pagetable[i];
+          if(pte&PTE_V){
+            pagetable_t pagetable = (pagetable_t)PTE2PA(pte);
+            printf(".. ..%d: pte %p pa %p\n",i,pte,pagetable);
+            for(int i=0;i<512;i++){
+              pte_t pte = pagetable[i];
+              if(pte&PTE_V){
+                pagetable_t pagetable = (pagetable_t)PTE2PA(pte);
+                printf(".. .. ..%d: pte %p pa %p\n",i,pte,pagetable);
+              }
+        }
+          }
+        }
+      }
+    }
+    
+  
+
+}
+
 // Look up a virtual address, return the physical address,
 // or 0 if not mapped.
 // Can only be used to look up user pages.
