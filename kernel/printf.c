@@ -114,6 +114,30 @@ printf(char *fmt, ...)
     release(&pr.lock);
 }
 
+void backtrace(){
+  uint64 fp = r_fp();
+  uint64 ra= *((uint64 *)fp -1);
+  uint64 pd  = PGROUNDDOWN(fp);
+ 
+    
+  while(1==1){
+    fp = *((uint64 *)(fp)-2);
+    if(fp>pd+PGSIZE || fp<pd){
+      break;
+    }
+    
+    printf("%p\n",ra);
+    ra= *((uint64 *)fp -1);
+    
+    
+  
+  }
+   
+
+
+}
+
+
 void
 panic(char *s)
 {
