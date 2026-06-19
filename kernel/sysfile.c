@@ -71,11 +71,41 @@ sys_read(void)
 {
   struct file *f;
   int n;
-  uint64 p;
+  uint64 pt;
+  
 
-  if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argaddr(1, &p) < 0)
+  if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argaddr(1, &pt) < 0)
     return -1;
-  return fileread(f, p, n);
+  if(pt<myproc()->sz){
+    
+    if(walkaddr(myproc()->pagetable,pt)==0){
+      struct proc * p = myproc();
+      if(pt>p->sz){
+        printf("a");
+        p->killed=1;
+      }else if(pt< p->trapframe->s0-PGSIZE){
+        printf("b");
+        p->killed=1;
+
+
+      }
+      else{
+        uint64 pa =(uint64) kalloc();
+        if(pa==0){
+          printf("c");
+          p->killed=1;
+        }else{
+          memset((char*)pa,0,PGSIZE);
+          mappages(p->pagetable,PGROUNDDOWN(pt),PGSIZE,pa,PTE_R|PTE_U|PTE_W);
+
+        
+        }
+      }
+    }
+    
+  }
+
+  return fileread(f, pt, n);
 }
 
 uint64
@@ -83,12 +113,41 @@ sys_write(void)
 {
   struct file *f;
   int n;
-  uint64 p;
+  uint64 pt;
 
-  if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argaddr(1, &p) < 0)
+  if(argfd(0, 0, &f) < 0 || argint(2, &n) < 0 || argaddr(1, &pt) < 0)
     return -1;
+      
+  if(pt<myproc()->sz){
+    if(walkaddr(myproc()->pagetable,pt)==0){
+      struct proc * p = myproc();
+      if(pt>p->sz){
+        printf("a");
+        p->killed=1;
+      }else if(pt< p->trapframe->s0-PGSIZE){
+        printf("b");
+        p->killed=1;
 
-  return filewrite(f, p, n);
+
+      }
+      else{
+        uint64 pa =(uint64) kalloc();
+        if(pa==0){
+          printf("c");
+          p->killed=1;
+        }else{
+          memset((char*)pa,0,PGSIZE);
+          mappages(p->pagetable,PGROUNDDOWN(pt),PGSIZE,pa,PTE_R|PTE_U|PTE_W);
+
+        
+        }
+      }
+    }
+    
+  }
+  
+  
+  return filewrite(f, pt, n);
 }
 
 uint64

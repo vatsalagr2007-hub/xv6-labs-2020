@@ -65,7 +65,33 @@ usertrap(void)
     intr_on();
 
     syscall();
-  } else if((which_dev = devintr()) != 0){
+  } else if(r_scause() ==13||r_scause()==15){
+      
+      struct proc * p = myproc();
+      uint64 stval = r_stval();
+      if(stval>p->sz){
+        p->killed=1;
+      }else if(stval< p->trapframe->s0-PGSIZE){
+        p->killed=1;
+
+
+      }
+      else{
+        uint64 pa =(uint64) kalloc();
+        if(pa==0){
+          
+          p->killed=1;
+        }else{
+          memset((char*)pa,0,PGSIZE);
+          mappages(p->pagetable,PGROUNDDOWN(stval),PGSIZE,pa,PTE_R|PTE_U|PTE_W);
+
+        
+        }
+      }
+      
+    }
+      
+    else if((which_dev = devintr()) != 0){
     // ok
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
@@ -73,9 +99,12 @@ usertrap(void)
     p->killed = 1;
   }
 
-  if(p->killed)
+  if(p->killed){
+    
     exit(-1);
 
+  }
+    
   // give up the CPU if this is a timer interrupt.
   if(which_dev == 2)
     yield();
