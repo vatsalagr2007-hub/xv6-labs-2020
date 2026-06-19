@@ -10,7 +10,7 @@ struct spinlock tickslock;
 uint ticks;
 
 extern char trampoline[], uservec[], userret[];
-
+extern short  n_proc[PHYSTOP/PGSIZE];
 // in kernelvec.S, calls kerneltrap().
 void kernelvec();
 
@@ -65,7 +65,31 @@ usertrap(void)
     intr_on();
 
     syscall();
-  } else if((which_dev = devintr()) != 0){
+  } else if(r_scause()==15){
+    uint64 addr = r_stval();
+    struct proc * p= myproc();
+    uint64 * mem;
+    uint64 flags;
+    pte_t * pte =walk(p->pagetable,addr,0);
+    uint64 pa = PTE2PA(*pte);
+    if(n_proc[pa/PGSIZE]==1){
+      *pte = *pte&PTE_W;
+    }else{
+      *pte=0;
+      flags = PTE_FLAGS(*pte);
+      mem = kalloc();
+      
+      memmove(mem, (char*)pa, PGSIZE);
+      if(mappages(p->pagetable, addr, PGSIZE, (uint64)mem, flags) != 0){
+        kfree(mem);
+        
+      }
+    }
+
+
+
+
+  }else if((which_dev = devintr()) != 0){
     // ok
   } else {
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
@@ -81,6 +105,7 @@ usertrap(void)
     yield();
 
   usertrapret();
+
 }
 
 //

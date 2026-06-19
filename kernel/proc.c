@@ -11,7 +11,7 @@ struct cpu cpus[NCPU];
 struct proc proc[NPROC];
 
 struct proc *initproc;
-
+short  n_proc[PHYSTOP/PGSIZE];
 int nextpid = 1;
 struct spinlock pid_lock;
 
@@ -41,6 +41,7 @@ procinit(void)
       kvmmap(va, (uint64)pa, PGSIZE, PTE_R | PTE_W);
       p->kstack = va;
   }
+  
   kvminithart();
 }
 
@@ -273,6 +274,14 @@ fork(void)
     release(&np->lock);
     return -1;
   }
+  // Copy only page table from parent to child.
+  
+  // if(uvmcopy_pt(p->pagetable, np->pagetable, p->sz) < 0){
+  //   freeproc(np);
+  //   release(&np->lock);
+  //   return -1;
+  // }
+  
   np->sz = p->sz;
 
   np->parent = p;

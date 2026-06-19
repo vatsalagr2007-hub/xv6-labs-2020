@@ -10,7 +10,7 @@
 #include "defs.h"
 
 void freerange(void *pa_start, void *pa_end);
-
+extern char n_proc[PHYSTOP];
 extern char end[]; // first address after kernel.
                    // defined by kernel.ld.
 
@@ -78,5 +78,6 @@ kalloc(void)
 
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
+  n_proc[(long)r]=1;
   return (void*)r;
 }

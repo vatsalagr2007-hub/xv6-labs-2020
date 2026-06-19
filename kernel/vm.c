@@ -14,7 +14,7 @@ pagetable_t kernel_pagetable;
 extern char etext[];  // kernel.ld sets this to end of kernel code.
 
 extern char trampoline[]; // trampoline.S
-
+extern short  n_proc[PHYSTOP/PGSIZE];
 /*
  * create a direct-map page table for the kernel.
  */
@@ -180,10 +180,15 @@ uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
     panic("uvmunmap: not aligned");
 
   for(a = va; a < va + npages*PGSIZE; a += PGSIZE){
-    if((pte = walk(pagetable, a, 0)) == 0)
+    if((pte = walk(pagetable, a, 1)) == 0)
       panic("uvmunmap: walk");
-    if((*pte & PTE_V) == 0)
-      panic("uvmunmap: not mapped");
+    if((*pte & PTE_V) == 0){
+      *pte = 0;
+      continue;
+    }
+      
+      
+     
     if(PTE_FLAGS(*pte) == PTE_V)
       panic("uvmunmap: not a leaf");
     if(do_free){
@@ -314,10 +319,17 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   char *mem;
 
   for(i = 0; i < sz; i += PGSIZE){
-    if((pte = walk(old, i, 0)) == 0)
+    if((pte = walk(old, i, 0)) == 0){
+      if((pte = walk(old, i, 1)) != 0){
+        continue;
+      }
       panic("uvmcopy: pte should exist");
+    
+    }
+      
     if((*pte & PTE_V) == 0)
-      panic("uvmcopy: page not present");
+      continue;
+      //panic("uvmcopy: page not present");
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
     if((mem = kalloc()) == 0)
@@ -333,6 +345,49 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
  err:
   uvmunmap(new, 0, i / PGSIZE, 1);
   return -1;
+}
+int
+uvmcopy_pt(pagetable_t old, pagetable_t new, uint64 sz)
+{
+  pte_t *pte;
+  pte_t *pte_n;
+  uint64 i;
+
+
+  for(i = 0; i < sz; i += PGSIZE){
+    if((pte = walk(old, i, 0)) == 0){
+      if((pte = walk(old, i, 1)) != 0){
+        continue;
+      }
+      panic("uvmcopy_pt: pte should exist");
+    
+    }
+      
+    if((*pte & PTE_V) == 0)
+      continue;
+      //panic("uvmcopy: page not present");
+   
+    // flags = PTE_FLAGS(*pte);
+    // if((mem = kalloc()) == 0)
+    //   goto err;
+    // memmove(mem, (char*)pa, PGSIZE);
+    // if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
+    //   kfree(mem);
+    //   goto err;
+    // }
+    if((pte_n = walk(new, i, 1)) == 0){
+        panic("uvmcopy_pt: error creating entry in new page table");
+      }
+      *pte=*pte&(~PTE_W);
+      n_proc[i/PGSIZE]+=1;
+      *pte_n=*pte;
+    
+  }
+  return 0;
+
+//  err:
+//   uvmunmap(new, 0, i / PGSIZE, 1);
+//   return -1;
 }
 
 // mark a PTE invalid for user access.
