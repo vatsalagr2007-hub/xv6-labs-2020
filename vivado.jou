@@ -1,0 +1,27 @@
+#-----------------------------------------------------------
+# Vivado v2025.2 (64-bit)
+# SW Build 6299465 on Fri Nov 14 12:34:56 MST 2025
+# IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+# SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+# Start of session at: Wed Jul  1 10:13:01 2026
+# Process ID         : 93457
+# Current directory  : /home/vatsal-agrawal/vatsal/6.s081_2020/xv6-labs-2020
+# Command line       : vivado
+# Log file           : /home/vatsal-agrawal/vatsal/6.s081_2020/xv6-labs-2020/vivado.log
+# Journal file       : /home/vatsal-agrawal/vatsal/6.s081_2020/xv6-labs-2020/vivado.jou
+# Running On         : vatsal-agrawal-Vostro-14-5410
+# Platform           : Ubuntu
+# Operating System   : Ubuntu 24.04.4 LTS
+# Processor Detail   : 11th Gen Intel(R) Core(TM) i7-11370H @ 3.30GHz
+# CPU Frequency      : 3603.964 MHz
+# CPU Physical cores : 4
+# CPU Logical cores  : 8
+# Host memory        : 16495 MB
+# Swap memory        : 4294 MB
+# Total Virtual      : 20790 MB
+# Available Virtual  : 15459 MB
+#-----------------------------------------------------------
+start_gui
+create_project project_1 /home/vatsal-agrawal/vatsal/5760/project_1 -part xc7z020clg484-1
+set_property board_part avnet.com:zedboard:part0:1.4 [current_project]
+add_files -fileset constrs_1 -norecurse /home/vatsal-agrawal/Downloads/zedboard_master_XDC_RevC_D_v3.xdc

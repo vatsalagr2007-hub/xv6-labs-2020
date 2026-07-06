@@ -55,14 +55,19 @@ thread_schedule(void)
     exit(-1);
   }
 
+    
+
   if (current_thread != next_thread) {         /* switch threads?  */
     next_thread->state = RUNNING;
     t = current_thread;
     current_thread = next_thread;
+    
     /* YOUR CODE HERE
      * Invoke thread_switch to switch from t to next_thread:
      * thread_switch(??, ??);
      */
+    thread_switch((uint64)t->stack,(uint64)current_thread->stack);
+
   } else
     next_thread = 0;
 }
@@ -76,7 +81,12 @@ thread_create(void (*func)())
     if (t->state == FREE) break;
   }
   t->state = RUNNABLE;
-  // YOUR CODE HERE
+  *(uint64*)(t->stack+16)=(uint64)(t->stack+STACK_SIZE-1);
+  *(uint64*)(t->stack+8)=(uint64)(t->stack+STACK_SIZE-1);
+  *(uint64*)(t->stack)=(uint64)(func);
+
+  
+
 }
 
 void 
@@ -91,7 +101,7 @@ volatile int a_n, b_n, c_n;
 
 void 
 thread_a(void)
-{
+{ 
   int i;
   printf("thread_a started\n");
   a_started = 1;
