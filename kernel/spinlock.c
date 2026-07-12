@@ -62,9 +62,12 @@ void
 acquire(struct spinlock *lk)
 {
   push_off(); // disable interrupts to avoid deadlock.
-  if(holding(lk))
+  if(holding(lk)){
+    printf("%d",lk->locked);
     panic("acquire");
 
+  }
+    
 #ifdef LAB_LOCK
     __sync_fetch_and_add(&(lk->n), 1);
 #endif      
@@ -95,9 +98,14 @@ acquire(struct spinlock *lk)
 void
 release(struct spinlock *lk)
 {
-  if(!holding(lk))
-    panic("release");
+  if(!holding(lk)){
 
+   printf("%p \n",*(long *)(r_s0()-8));
+
+    printf("%d \n",lk->locked);
+    panic("release");
+  }
+    
   lk->cpu = 0;
 
   // Tell the C compiler and the CPU to not move loads or stores

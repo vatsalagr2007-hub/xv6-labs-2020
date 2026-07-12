@@ -21,13 +21,36 @@ struct run {
 struct {
   struct spinlock lock;
   struct run *freelist;
-} kmem;
+} kmem[NCPU];
 
 void
 kinit()
 {
-  initlock(&kmem.lock, "kmem");
-  freerange(end, (void*)PHYSTOP);
+
+  initlock(&kmem[0].lock, "kmem0");
+  initlock(&kmem[1].lock, "kmem1");
+  
+  initlock(&kmem[2].lock, "kmem2");
+  
+  initlock(&kmem[3].lock, "kmem3");
+   
+  initlock(&kmem[4].lock, "kmem4");
+  
+  initlock(&kmem[5].lock, "kmem5");
+  
+  initlock(&kmem[6].lock, "kmem6");
+  
+  initlock(&kmem[7].lock, "kmem7");
+  
+  int mul = (PHYSTOP-(long)end)/8;
+  for(int i=0;i<=6;i++){
+    freerange((void*)(end+ (mul*(i))), (void*)(end+mul*(i+1)));
+    kmem[i+1].freelist=kmem[0].freelist;
+    kmem[0].freelist=0;
+  }
+   freerange((void*)(end+ (mul*(7))), (void*)PHYSTOP);
+
+  
 }
 
 void
@@ -47,7 +70,6 @@ void
 kfree(void *pa)
 {
   struct run *r;
-
   if(((uint64)pa % PGSIZE) != 0 || (char*)pa < end || (uint64)pa >= PHYSTOP)
     panic("kfree");
 
@@ -55,11 +77,15 @@ kfree(void *pa)
   memset(pa, 1, PGSIZE);
 
   r = (struct run*)pa;
-
-  acquire(&kmem.lock);
-  r->next = kmem.freelist;
-  kmem.freelist = r;
-  release(&kmem.lock);
+  push_off();
+  int tp = r_tp();
+  
+  
+  acquire(&kmem[tp].lock);
+  r->next = kmem[tp].freelist;
+  kmem[tp].freelist = r;
+  release(&kmem[tp].lock);
+  pop_off();
 }
 
 // Allocate one 4096-byte page of physical memory.
@@ -69,13 +95,37 @@ void *
 kalloc(void)
 {
   struct run *r;
+  push_off();
+ int tp = r_tp();
+  
+  acquire(&kmem[tp].lock);
+  r = kmem[tp].freelist;
+  if(r){
+    kmem[tp].freelist = r->next;
+    
+    release(&kmem[tp].lock);
+  }
+  else{
+    
+    release(&kmem[tp].lock);
+    for(int i=0;i<=7;i++){
 
-  acquire(&kmem.lock);
-  r = kmem.freelist;
-  if(r)
-    kmem.freelist = r->next;
-  release(&kmem.lock);
+      if(i!=tp){
+        acquire(&kmem[i].lock);
+        r=kmem[i].freelist;
+        if(r){
+          kmem[i].freelist=r->next;
+          release(&kmem[i].lock);
+          break;
+        }
+        release(&kmem[i].lock);
 
+      }
+    }
+  }
+  
+
+    pop_off();
   if(r)
     memset((char*)r, 5, PGSIZE); // fill with junk
   return (void*)r;
