@@ -252,7 +252,7 @@ create(char *path, short type, short major, short minor)
   if((ip = dirlookup(dp, name, 0)) != 0){
     iunlockput(dp);
     ilock(ip);
-    if(type == T_FILE && (ip->type == T_FILE || ip->type == T_DEVICE))
+    if((type == T_FILE && (ip->type == T_FILE || ip->type == T_DEVICE))||(type==T_SYMLINK&&ip->type==T_SYMLINK))
       return ip;
     iunlockput(ip);
     return 0;
@@ -282,7 +282,34 @@ create(char *path, short type, short major, short minor)
 
   return ip;
 }
+uint64 sys_symlink(void){
+  //char path[MAXPATH];
+  char path_t[MAXPATH];
+  char path_p[MAXPATH];
+  //struct file *f;
+  struct inode * ip;
+  int nt,np;
 
+  if((nt = argstr(0, path_t, MAXPATH)) < 0 || (np = argstr(1, path_p, MAXPATH)) < 0)
+    return -1;
+  
+  begin_op();
+  ip=create(path_p,T_SYMLINK,0,0);
+  if(ip==0){
+    end_op();
+    return -1;
+  }
+  for(int i=0;i<13;i++){
+    ip->addrs[i]=0;
+  }
+  writei(ip,0,(uint64)path_t,0,52);
+  iupdate(ip);
+  iunlockput(ip);
+  end_op();
+  return 0;
+  
+
+}
 uint64
 sys_open(void)
 {
@@ -290,13 +317,15 @@ sys_open(void)
   int fd, omode;
   struct file *f;
   struct inode *ip;
+
+  struct inode *ip_s;
   int n;
 
   if((n = argstr(0, path, MAXPATH)) < 0 || argint(1, &omode) < 0)
     return -1;
 
   begin_op();
-
+  
   if(omode & O_CREATE){
     ip = create(path, T_FILE, 0, 0);
     if(ip == 0){
@@ -314,8 +343,42 @@ sys_open(void)
       end_op();
       return -1;
     }
-  }
 
+  }
+   if(!(omode&O_NOFOLLOW)){
+    if(ip->type==T_SYMLINK){
+      
+    int n=0;
+    while(n<=10){
+      
+      char path_s[13*4];
+      readi(ip,0,(uint64)path_s,0,52);
+
+      iunlockput(ip);
+      if((ip_s = namei(path_s)) == 0){
+        
+        end_op();
+        return -1;
+    }
+      ip=ip_s;
+      ilock(ip);
+      
+      if(ip->type==T_FILE){
+        break;
+      }
+      n++;
+      
+    }
+    if(n==11){
+      iunlockput(ip);
+
+      end_op();
+      return -1;
+    }
+    }
+
+   }
+  
   if(ip->type == T_DEVICE && (ip->major < 0 || ip->major >= NDEV)){
     iunlockput(ip);
     end_op();
