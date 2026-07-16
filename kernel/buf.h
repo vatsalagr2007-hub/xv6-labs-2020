@@ -7,6 +7,12 @@ struct buf {
   uint refcnt;
   struct buf *prev; // LRU cache list
   struct buf *next;
+  struct buf *next_chain;
+
+  struct buf *prev_chain;
   uchar data[BSIZE];
+  
+  uint ticks;
 };
+
 

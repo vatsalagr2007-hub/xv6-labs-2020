@@ -307,8 +307,17 @@ ilock(struct inode *ip)
     memmove(ip->addrs, dip->addrs, sizeof(ip->addrs));
     brelse(bp);
     ip->valid = 1;
-    if(ip->type == 0)
+    if(ip->type == 0){
+      for(int i=0;i<=ip->inum%IPB;i+=1){
+
+      printf("%d\n",((struct dinode*)bp->data+i)->type);
+
+      }
+
+      printf("%d\n",(ip->inum)%IPB);
       panic("ilock: no type");
+    }
+      
   }
 }
 

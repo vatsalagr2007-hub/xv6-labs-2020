@@ -63,7 +63,9 @@ acquire(struct spinlock *lk)
 {
   push_off(); // disable interrupts to avoid deadlock.
   if(holding(lk)){
-    printf("%d",lk->locked);
+    printf("%d\n",lk->locked);
+    printf("%p\n",*((uint64*)(r_fp())-1));
+  
     panic("acquire");
 
   }
