@@ -24,6 +24,36 @@ sys_getpid(void)
 }
 
 uint64
+sys_sigalarm(void)
+{
+  int count;
+  uint64 func;
+  if(argint(0, &count) < 0||argaddr(1,&func)<0){
+    return -1;
+  }
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  p->count_set=count;
+  p->func=(void (*)(void)) func;
+  
+  p->count=0;
+  release(&p->lock);
+  return 0;
+  
+}
+uint64
+sys_sigreturn(void)
+{
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  *(p->trapframe) = *(p->trapframe_cpy);
+  p->inside=0;
+  release(&p->lock);
+  
+  return 0;
+  
+}
+uint64
 sys_fork(void)
 {
   return fork();

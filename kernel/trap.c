@@ -77,8 +77,29 @@ usertrap(void)
     exit(-1);
 
   // give up the CPU if this is a timer interrupt.
-  if(which_dev == 2)
-    yield();
+  if(which_dev == 2){
+
+
+    if(p->count_set!=0&&p->inside==0){
+      
+      p->count+=1;
+      if(p->count>=p->count_set){
+        p->count=0;
+        p->inside=1;
+        *(p->trapframe_cpy)=*(p->trapframe);
+        p->trapframe->epc=(uint64)p->func;
+        p->trapframe->s0=p->trapframe->sp-16;
+        p->trapframe->sp-=32;
+        char c[8]={0};
+        copyout(p->pagetable,p->trapframe->s0-8,c,8);
+        
+        copyout(p->pagetable,p->trapframe->sp,c,8);
+        usertrapret();
+        
+      }
+
+    }
+    yield();}
 
   usertrapret();
 }

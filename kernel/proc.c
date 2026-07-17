@@ -29,7 +29,14 @@ procinit(void)
   
   initlock(&pid_lock, "nextpid");
   for(p = proc; p < &proc[NPROC]; p++) {
-      initlock(&p->lock, "proc");
+
+          initlock(&p->lock, "proc");
+
+            p->func=0;
+            p->count=0;
+            p->inside = 0;
+  
+            p->count_set=0;
 
       // Allocate a page for the process's kernel stack.
       // Map it high in memory, followed by an invalid
@@ -112,6 +119,11 @@ found:
     release(&p->lock);
     return 0;
   }
+  if((p->trapframe_cpy = (struct trapframe *)kalloc()) == 0){
+    release(&p->lock);
+    return 0;
+  }
+  
 
   // An empty user page table.
   p->pagetable = proc_pagetable(p);
@@ -121,6 +133,9 @@ found:
     return 0;
   }
 
+  p->func=0;
+  p->count=0;
+  p->count_set=0;
   // Set up new context to start executing at forkret,
   // which returns to user space.
   memset(&p->context, 0, sizeof(p->context));
@@ -139,10 +154,18 @@ freeproc(struct proc *p)
   if(p->trapframe)
     kfree((void*)p->trapframe);
   p->trapframe = 0;
+
+  if(p->trapframe_cpy)
+    kfree((void*)p->trapframe_cpy);
+  p->trapframe_cpy = 0;
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
   p->sz = 0;
+  p->inside = 0;
+  p->func=0;
+  p->count=0;
+  p->count_set=0;
   p->pid = 0;
   p->parent = 0;
   p->name[0] = 0;
@@ -220,7 +243,8 @@ userinit(void)
   // and data into it.
   uvminit(p->pagetable, initcode, sizeof(initcode));
   p->sz = PGSIZE;
-
+  p->inside = 0;
+  
   // prepare for the very first "return" from kernel to user.
   p->trapframe->epc = 0;      // user program counter
   p->trapframe->sp = PGSIZE;  // user stack pointer
