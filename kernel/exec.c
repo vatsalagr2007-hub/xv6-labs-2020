@@ -12,6 +12,7 @@ static int loadseg(pde_t *pgdir, uint64 addr, struct inode *ip, uint offset, uin
 int
 exec(char *path, char **argv)
 {
+
   char *s, *last;
   int i, off;
   uint64 argc, sz = 0, sp, ustack[MAXARG+1], stackbase;
@@ -118,6 +119,15 @@ exec(char *path, char **argv)
 if(p->pid==1){
   vmprint(p->pagetable);
 }
+
+  k_uvmunmap( p->k_pagetable, 0, CLINT/PGSIZE,0);
+  if(p->sz>CLINT){
+    panic("userpageable greater than clint");
+  }
+  if(uvmcopy_kpt(p->pagetable,p->k_pagetable,0,p->sz)!=0){
+    panic("error, uvmcopy");
+  }
+  
   return argc; // this ends up in a0, the first argument to main(argc, argv)
 
  bad:

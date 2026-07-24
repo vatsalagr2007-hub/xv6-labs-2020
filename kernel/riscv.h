@@ -223,7 +223,12 @@ r_scause()
   asm volatile("csrr %0, scause" : "=r" (x) );
   return x;
 }
-
+static inline uint64
+r_s0(){
+  uint64 x;
+  asm volatile("mv %0, s0" : "=r" (x) );
+  return x;
+}
 // Supervisor Trap Value
 static inline uint64
 r_stval()

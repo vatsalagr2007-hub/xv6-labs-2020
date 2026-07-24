@@ -72,8 +72,11 @@ kalloc(void)
 
   acquire(&kmem.lock);
   r = kmem.freelist;
-  if(r)
+  if(r){
+   // printf("from %p",*(uint64*)(*(uint64*)(*(uint64*)(r_s0()-16)-16)-8));
     kmem.freelist = r->next;
+  }
+    
   release(&kmem.lock);
 
   if(r)

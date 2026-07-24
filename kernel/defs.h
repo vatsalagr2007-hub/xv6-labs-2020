@@ -158,6 +158,12 @@ void            uartputc_sync(int);
 int             uartgetc(void);
 
 // vm.c
+
+int uvmcopy_kpt(pagetable_t old, pagetable_t new,uint64, uint64 sz);
+void k_uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free);
+uint64 k_uvmdealloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz);
+
+pte_t *         walk(pagetable_t, uint64, int );
 void            vmprint(pagetable_t);
 void            kvminit(void);
 void            kvminithart(void);
@@ -179,6 +185,10 @@ uint64          walkaddr(pagetable_t, uint64);
 int             copyout(pagetable_t, uint64, char *, uint64);
 int             copyin(pagetable_t, char *, uint64, uint64);
 int             copyinstr(pagetable_t, char *, uint64, uint64);
+void            k_ptinit(pagetable_t);
+int copyin_new(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len);
+int
+copyinstr_new(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max);
 
 // plic.c
 void            plicinit(void);

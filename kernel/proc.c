@@ -14,7 +14,7 @@ struct proc *initproc;
 
 int nextpid = 1;
 struct spinlock pid_lock;
-
+extern pagetable_t kernel_pagetable;
 extern void forkret(void);
 static void wakeup1(struct proc *chan);
 static void freeproc(struct proc *p);
@@ -28,18 +28,40 @@ procinit(void)
   struct proc *p;
   
   initlock(&pid_lock, "nextpid");
+ 
   for(p = proc; p < &proc[NPROC]; p++) {
       initlock(&p->lock, "proc");
 
       // Allocate a page for the process's kernel stack.
       // Map it high in memory, followed by an invalid
       // guard page.
-      char *pa = kalloc();
-      if(pa == 0)
+     
+
+
+     pagetable_t kpt=(pagetable_t) kalloc();
+      
+      if(kpt == 0)
         panic("kalloc");
-      uint64 va = KSTACK((int) (p - proc));
-      kvmmap(va, (uint64)pa, PGSIZE, PTE_R | PTE_W);
-      p->kstack = va;
+      k_ptinit(kpt);
+      char *pa1 = kalloc();
+      if(pa1 == 0)
+        panic("kalloc");
+      
+      uint64 va1 = TRAMPOLINE-2*PGSIZE;
+      mappages(kpt,va1, PGSIZE,(uint64)pa1, PTE_R | PTE_W);
+      p->k_pagetable=(pagetable_t)kpt;
+      p->kstack = va1;
+
+
+      // char *pa = kalloc();
+      // if(pa == 0)
+      //   panic("kalloc");
+      
+      
+      // uint64 va = KSTACK(p-proc);
+      // kvmmap(va,(uint64)pa, PGSIZE, PTE_R | PTE_W);
+      
+      // p->kstack = va;
   }
   kvminithart();
 }
@@ -52,6 +74,23 @@ cpuid()
 {
   int id = r_tp();
   return id;
+}
+
+uint64
+kvmpa(uint64 va)
+{
+  uint64 off = va % PGSIZE;
+  pte_t *pte;
+  uint64 pa;
+  struct proc * p = myproc();
+  
+  pte = walk(p->k_pagetable, va, 0);
+  if(pte == 0)
+    panic("kvmpa");
+  if((*pte & PTE_V) == 0)
+    panic("kvmpa");
+  pa = PTE2PA(*pte);
+  return pa+off;
 }
 
 // Return this CPU's cpu struct.
@@ -112,6 +151,8 @@ found:
     release(&p->lock);
     return 0;
   }
+  k_uvmunmap( p->k_pagetable, 0, CLINT/PGSIZE,0);
+
 
   // An empty user page table.
   p->pagetable = proc_pagetable(p);
@@ -144,6 +185,8 @@ freeproc(struct proc *p)
   p->pagetable = 0;
   p->sz = 0;
   p->pid = 0;
+  
+  k_uvmunmap( p->k_pagetable, 0, CLINT/PGSIZE,0);
   p->parent = 0;
   p->name[0] = 0;
   p->chan = 0;
@@ -192,6 +235,7 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
 {
   uvmunmap(pagetable, TRAMPOLINE, 1, 0);
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
+  //printf("%d\n",sz);
   uvmfree(pagetable, sz);
 }
 
@@ -216,7 +260,13 @@ userinit(void)
   p = allocproc();
   initproc = p;
   
-  // allocate one user page and copy init's instructions
+  // allocate one user pagn_new(pagetable,dst,srcva,len);
+  // uint64 n, va0, pa0;
+  // while(len > 0){
+  //   va0 = PGROUNDDOWN(srcva);
+  //   pa0 = walkaddr(pagetable, va0);
+  //   if(pa0 == 0)
+  //     return -1;e and copy init's instructions
   // and data into it.
   uvminit(p->pagetable, initcode, sizeof(initcode));
   p->sz = PGSIZE;
@@ -229,6 +279,15 @@ userinit(void)
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
+
+  k_uvmunmap( p->k_pagetable, 0, CLINT/PGSIZE,0);
+  if(p->sz>CLINT){
+    panic("userpageable greater than clint");
+  }
+  if(uvmcopy_kpt(p->pagetable,p->k_pagetable,0,p->sz)!=0){
+    panic("error, uvmcopy");
+  }
+  
 
   release(&p->lock);
 }
@@ -246,8 +305,17 @@ growproc(int n)
     if((sz = uvmalloc(p->pagetable, sz, sz + n)) == 0) {
       return -1;
     }
+    if(p->sz+n<=CLINT){
+      k_uvmunmap( p->k_pagetable, 0, CLINT/PGSIZE,0);
+    
+    uvmcopy_kpt(p->pagetable,p->k_pagetable,0,p->sz+n);  
+    }
+    
   } else if(n < 0){
+    if(p->sz<=CLINT)
+      k_uvmdealloc(p->k_pagetable, sz, sz + n);
     sz = uvmdealloc(p->pagetable, sz, sz + n);
+   
   }
   p->sz = sz;
   return 0;
@@ -279,7 +347,10 @@ fork(void)
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
-
+  if(np->sz>CLINT){
+    panic("userpageable greater than clint");
+  }
+  uvmcopy_kpt(np->pagetable,np->k_pagetable,0,np->sz);
   // Cause fork to return 0 in the child.
   np->trapframe->a0 = 0;
 
@@ -327,16 +398,21 @@ reparent(struct proc *p)
 }
 
 // Exit the current process.  Does not return.
-// An exited process remains in the zombie state
+// An exited process remains in the zombie state 
 // until its parent calls wait().
 void
 exit(int status)
 {
   struct proc *p = myproc();
 
-  if(p == initproc)
+  if(p == initproc){
+    printf("exit func %p\n",*(uint64*)(r_s0()-8));
+
     panic("init exiting");
 
+    
+  }
+    
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){
     if(p->ofile[fd]){
@@ -453,6 +529,7 @@ wait(uint64 addr)
 //  - swtch to start running that process.
 //  - eventually that process transfers control
 //    via swtch back to the scheduler.
+
 void
 scheduler(void)
 {
@@ -473,8 +550,12 @@ scheduler(void)
         // before jumping back to us.
         p->state = RUNNING;
         c->proc = p;
+        w_satp(MAKE_SATP(p->k_pagetable));
+       
+        sfence_vma();
+        
         swtch(&c->context, &p->context);
-
+         
         // Process is done running for now.
         // It should have changed its p->state before coming back.
         c->proc = 0;
