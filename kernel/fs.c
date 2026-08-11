@@ -20,7 +20,7 @@
 #include "fs.h"
 #include "buf.h"
 #include "file.h"
-
+#include"fcntl.h"
 #define min(a, b) ((a) < (b) ? (a) : (b))
 // there should be one superblock per disk device, but we run with
 // only one device
@@ -514,6 +514,98 @@ writei(struct inode *ip, int user_src, uint64 src, uint off, uint n)
   iupdate(ip);
 
   return tot;
+}
+
+
+int add_buf(uint64 posn,int vma_num,uint64 addr){
+  struct proc*p = myproc();
+  struct inode* ip = p->vmas[vma_num].f->ip;
+  
+  int j;
+  struct buf *buf;
+  begin_op();
+  buf = bread(ip->dev, bmap(ip, posn/BSIZE));
+  if((uint64)buf ==0x0000000080044000){
+    printf("\n\n\n\n here \n\n\n\n");
+  }
+  if((uint64)buf ==0x0000000080046000){
+    printf("\n\n\n\n here \n\n\n\n");
+  }
+   
+  iupdate(ip);
+  for( j=0;j<NBUF;j++){
+    if((p->buf[j])==0){
+      p->buf[j]=buf;
+      j-=1;
+      break;
+    }
+  }
+  pte_t * pte = walk(p->pagetable,addr,0);
+
+  uint64 permissions=PTE_U|PTE_V;
+  if((p->vmas[vma_num].flags&MAP_SHARED)&&(p->vmas[vma_num].prots&PROT_WRITE)){
+    permissions=permissions|PTE_W;
+  }
+  if(p->vmas[vma_num].prots&PROT_READ){
+     permissions=permissions|PTE_R;
+  }
+
+  if(p->vmas[vma_num].prots&PROT_EXEC){
+     permissions=permissions|PTE_X;
+  }
+  *pte = PA2PTE((uint64)buf->data)|permissions;
+
+
+
+  bpin(buf);
+  brelse(buf);
+  end_op();
+
+  if(j==NBUF-1){
+
+      panic("add_buf: the number of buffers being used>MAX size of the buffer");
+      }
+  return 0;
+}
+
+int private_pt(uint64 posn,int vma_num,uint64 addr){
+  struct proc*p = myproc();
+  struct inode* ip = p->vmas[vma_num].f->ip;
+  
+  struct buf *buf;
+  begin_op();
+  int bno=bmap(ip, posn/BSIZE);
+  buf = bread(ip->dev, bno);
+
+  iupdate(ip);
+  for(int i=0;i<NBUF;i++){
+    if(p->buf[i]&&p->buf[i]->blockno==bno){
+      bunpin(p->buf[i]);
+      p->buf[i]=0;
+      break;
+    }
+  }
+
+  uint64 * data =kalloc();
+  memmove(data,buf->data,BSIZE);
+  pte_t * pte = walk(p->pagetable,addr,0);
+
+  uint64 permissions=PTE_U|PTE_V|PTE_W;
+
+  if(p->vmas[vma_num].prots&PROT_READ){
+     permissions=permissions|PTE_R;
+  }
+
+  if(p->vmas[vma_num].prots&PROT_EXEC){
+     permissions=permissions|PTE_X;
+  }
+  *pte = PA2PTE((uint64)data)|permissions;
+
+
+
+  brelse(buf);
+  end_op();
+  return 0;
 }
 
 // Directories

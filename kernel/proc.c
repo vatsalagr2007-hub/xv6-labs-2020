@@ -5,13 +5,12 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
-
+#include "fcntl.h"
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
 
 struct proc *initproc;
-
 int nextpid = 1;
 struct spinlock pid_lock;
 
@@ -113,7 +112,12 @@ allocproc(void)
 
 found:
   p->pid = allocpid();
-
+  for(uint64 i=(uint64)p->vmas;i<(uint64)p->vmas+VMA_SIZE*(sizeof(p->vmas[0]));i+=8){
+    *(uint64*)i=0;
+  }
+  for(uint64 i=(uint64)p->buf;i<(uint64)p->buf+8*NBUF;i+=8){
+    *(uint64*)i=0;
+  }
   // Allocate a trapframe page.
   if((p->trapframe = (struct trapframe *)kalloc()) == 0){
     release(&p->lock);
@@ -146,6 +150,7 @@ freeproc(struct proc *p)
   if(p->trapframe)
     kfree((void*)p->trapframe);
   p->trapframe = 0;
+  
   if(p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
@@ -259,6 +264,20 @@ growproc(int n)
   p->sz = sz;
   return 0;
 }
+int
+growproc_mmap(int n)
+{
+  uint sz;
+  struct proc *p = myproc();
+
+  sz = p->sz;
+  if((sz = uvmalloc(p->pagetable, sz, sz + n)) == 0) {
+    return -1;
+  }
+  sz = uvmdealloc(p->pagetable, sz, sz-n );
+
+  return 0;
+}
 
 // Create a new process, copying the parent.
 // Sets up child kernel stack to return as if from fork() system call.
@@ -344,6 +363,52 @@ exit(int status)
   if(p == initproc)
     panic("init exiting");
 
+
+
+  begin_op();
+  for(int i=0;i<NBUF;i++){
+    if(p->buf[i]!=0){
+      log_write(p->buf[i]);
+      bunpin(p->buf[i]);
+      p->buf[i]=0;
+    }
+  }
+  end_op();
+  pte_t * pte;
+  for(int i=0;i<VMA_SIZE;i++){
+    if((p->vmas[i]).addr!=0){
+      if(p->vmas[i].flags&MAP_PRIVATE){
+        for(int x=0;x<p->vmas[i].size;x=x+PGSIZE){
+
+        if(((pte =walk(p->pagetable,p->vmas[i].addr+x,0))!=0)){
+          if((*pte&PTE_W)){
+            kfree((uint64*)PTE2PA(*pte));
+          }
+          *pte=0;
+        }
+      }
+      }else{
+      for(int x=0;x<p->vmas[i].size;x=x+PGSIZE){
+
+        if(((pte =walk(p->pagetable,p->vmas[i].addr+x,0))!=0)){
+
+          *pte=0;
+        }
+      }}
+   
+    
+      fileclose(p->vmas[i].f);
+      
+           for(uint64 i=(uint64)p->vmas;i<(uint64)p->vmas+VMA_SIZE*(sizeof(p->vmas[0]));i+=8){
+    *(uint64*)i=0;
+  }
+      // p->sz-= p->vmas[i].size;
+    }
+  }
+
+
+
+
   // Close all open files.
   for(int fd = 0; fd < NOFILE; fd++){
     if(p->ofile[fd]){
@@ -353,6 +418,10 @@ exit(int status)
     }
   }
 
+
+
+
+  
   begin_op();
   iput(p->cwd);
   end_op();

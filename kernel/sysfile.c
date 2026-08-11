@@ -284,6 +284,118 @@ create(char *path, short type, short major, short minor)
 }
 
 uint64
+sys_mmap(void){
+    uint64 length;
+    int prot,flags,fd;
+    uint64 offset;
+    struct file * f;
+
+  
+    if( argaddr(1, &length)||argint(2,&prot)||argint(3,&flags)||argfd(4,&fd,&f)||argaddr(5, &offset) < 0)
+    return -1;
+
+    if((f->writable==0)&&(prot&PROT_WRITE)&&(flags&MAP_SHARED)){
+      return -1;
+    }
+    filedup(f);
+    
+    int i;
+    for(i=0; i<VMA_SIZE;i++){
+      if((myproc()->vmas[i].addr==0)){
+        break;
+      }
+    }
+    struct vma* vma = &myproc()->vmas[i];
+    vma->f=f;
+    vma->addr=PGROUNDUP(myproc()->sz);
+    vma->flags=flags;
+    vma->offset=offset;
+    vma->prots=prot;
+    vma->size=length;
+    int sz = PGROUNDUP(myproc()->sz);
+    myproc()->sz=PGROUNDUP(myproc()->sz)+PGROUNDUP(length); 
+    growproc_mmap(length);
+    return sz;
+
+    
+    
+  
+
+
+}
+
+uint64
+sys_munmap(void){
+  uint64 final,addr;
+  if( argaddr(1, &final)||argaddr(0, &addr) < 0)
+  return -1;
+  addr = PGROUNDDOWN(addr);
+  final = PGROUNDUP(addr+final);
+
+  struct proc * p = myproc();
+  
+  pte_t * pte;
+  for(int i=0;i<VMA_SIZE;i++){
+    if(addr<=(p->vmas[i]).addr&&final<=p->vmas[i].addr+p->vmas[i].size){
+      
+      if(p->vmas[i].flags&MAP_PRIVATE){
+        for(int x=addr;final>x;x=x+PGSIZE){
+
+        if(((pte =walk(p->pagetable,x,0))!=0)){
+          if((*pte&PTE_W)){
+            kfree((uint64*)PTE2PA(*pte));
+          }
+          *pte=0;
+        }
+      }
+      }else{
+      for(int x=0;x<p->vmas[i].size;x=x+PGSIZE){
+
+        if(((pte =walk(p->pagetable,p->vmas[i].addr+x,0))!=0)){
+
+          *pte=0;
+        }
+      }}
+
+      if(addr==(p->vmas[i]).addr&&final==p->vmas[i].addr+p->vmas[i].size){
+        fileclose(p->vmas[i].f);
+        for(uint64 x=(uint64)p->vmas+(i)*(sizeof(p->vmas[0]));x<(uint64)p->vmas+(i+1)*(sizeof(p->vmas[0]));x+=8){
+          *(uint64*)x=0;
+        
+
+      }       
+      }else if(addr==(p->vmas[i]).addr){
+         p->vmas[i].addr=final;
+        p->vmas[i].size=p->vmas[i].size-final+addr;
+
+  }else if(final==(p->vmas[i]).addr+(p->vmas[i]).size){
+           printf("c\n");
+        p->vmas[i].size=p->vmas[i].size-final+addr;
+  }
+      
+      
+      // p->sz-= p->vmas[i].size;
+    }
+  }
+  return 0;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+}
+uint64
 sys_open(void)
 {
   char path[MAXPATH];

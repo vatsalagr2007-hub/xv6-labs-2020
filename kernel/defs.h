@@ -35,6 +35,8 @@ int             filestat(struct file*, uint64 addr);
 int             filewrite(struct file*, uint64, int n);
 
 // fs.c
+int private_pt(uint64 posn,int vma_num,uint64 addr);
+int add_buf(uint64 ,int ,uint64 );
 void            fsinit(int);
 int             dirlink(struct inode*, char*, uint);
 struct inode*   dirlookup(struct inode*, char*, uint*);
@@ -155,6 +157,15 @@ void            uartputc_sync(int);
 int             uartgetc(void);
 
 // vm.c
+
+struct buf * get_buf(struct inode *ip,uint64 posn);
+void
+kfree(void *pa);
+int
+growproc_mmap(int n);
+pte_t *
+walk(pagetable_t pagetable, uint64 va, int alloc);
+
 void            kvminit(void);
 void            kvminithart(void);
 void            kvmmap(pagetable_t, uint64, uint64, uint64, int);

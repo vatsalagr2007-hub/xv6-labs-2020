@@ -4,11 +4,10 @@
 #include "riscv.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "fcntl.h"
 #include "defs.h"
-
 struct spinlock tickslock;
 uint ticks;
-
 extern char trampoline[], uservec[], userret[];
 
 // in kernelvec.S, calls kerneltrap().
@@ -65,9 +64,73 @@ usertrap(void)
     intr_on();
 
     syscall();
-  } else if((which_dev = devintr()) != 0){
+  }else if(r_scause()==13){
+    int todo=0;
+    int i;
+    uint64 posn = r_stval();
+    
+
+    for(i=0;i<VMA_SIZE;i++){
+      if(p->vmas[i].addr<=posn&& posn<p->vmas[i].addr+p->vmas[i].size){
+        todo=1;
+        break;
+      }
+    }
+
+    if(todo!=0){
+      add_buf(posn-p->vmas[i].addr,i,posn);
+
+     
+
+
+    }else{
+      //printf("addr %p, size %p \n",p->vmas[i].addr,p->vmas[i].addr+p->vmas[i].size);
+      printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
+      printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
+      p->killed = 1;
+    
+    }
+  } else if(r_scause()==15){
+    int todo=0;
+    int i;
+    uint64 posn = r_stval();
+    
+
+    for(i=0;i<VMA_SIZE;i++){
+      if(p->vmas[i].addr<=posn&& posn<p->vmas[i].addr+p->vmas[i].size){
+        todo=1;
+        break;
+      }
+    }
+    if(todo==1&&(!(p->vmas[i].prots&PROT_WRITE))){
+      todo=0;
+
+    }
+
+    if(todo!=0){
+      
+      if(p->vmas[i].flags&MAP_PRIVATE){
+        private_pt(posn-p->vmas[i].addr,i,posn); 
+      }else{
+        add_buf(posn-p->vmas[i].addr,i,posn);
+      }
+     
+
+
+    }else{
+      printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
+      printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
+      p->killed = 1;
+    
+    }
+
+  }
+  
+  
+  else if((which_dev = devintr()) != 0){
     // ok
   } else {
+
     printf("usertrap(): unexpected scause %p pid=%d\n", r_scause(), p->pid);
     printf("            sepc=%p stval=%p\n", r_sepc(), r_stval());
     p->killed = 1;
